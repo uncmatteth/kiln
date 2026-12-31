@@ -1,0 +1,35 @@
+:root{color-scheme:dark;--orange:#ff9d65;--muted:#b9bbb1;--line:#41443d;background:#161714;color:#faf8ee;font:16px/1.45 system-ui,sans-serif;overscroll-behavior:none;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent;accent-color:var(--orange)}
+*{box-sizing:border-box}body,h1,h2,p{margin:0}body{overscroll-behavior:none}main{max-width:560px;margin:auto;display:flex;flex-direction:column;min-height:100svh;padding:calc(14px + env(safe-area-inset-top)) max(23px,env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom)) max(23px,env(safe-area-inset-left))}
+header,.line,.topline,.word,#slots{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.word{font-size:24px;font-weight:730;letter-spacing:-.035em}.word svg{width:31px;color:var(--orange)}
+button,input{font:inherit;min-height:48px;width:100%;touch-action:manipulation}button{font-weight:620;background:none;color:inherit;border:0;border-radius:14px;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:transform .1s ease-out;padding:11px 9px;overflow-wrap:anywhere}
+button:active{transform:scale(.97)}button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#help{width:auto;color:var(--muted);padding-inline:13px}
+#pair{display:flex;flex-direction:column;flex:1}section[hidden],[hidden]{display:none!important}
+.art{flex:1;display:grid;place-items:center;min-height:138px;padding:16px 0}.art svg{width:100%;max-height:38svh;min-height:120px;overflow:visible}
+.copy{padding:16px 0 22px}h1{font-size:clamp(30px,8.6vw,44px);line-height:1.08;font-weight:650;letter-spacing:-.038em;overflow-wrap:anywhere;text-wrap:balance}
+p{color:var(--muted);margin-top:12px;line-height:1.5;overflow-wrap:anywhere}#detail{min-height:4.5em;max-width:38ch}
+.prime{background:var(--orange);color:#29180d;font-size:17px;min-height:58px}
+#foot{text-align:center;color:var(--muted);font-size:14px;padding:17px 0 2px}
+#devices button{display:flex;justify-content:space-between;align-items:center;text-align:left;gap:16px;border-top:1px solid var(--line);border-radius:0;padding:17px 0}
+#devices button span{color:var(--orange);font-size:14px;flex-shrink:0}#devices:not(:empty){margin-bottom:16px}
+main.found .art{flex:0}main.found .art svg{max-height:17svh}main.found #detail{min-height:0}
+.topline{color:#aad6a2;font-size:15px;margin:25px 0 10px}#meta{margin-top:6px;font-size:14px}
+#reading{padding:22px 0;border-bottom:1px solid var(--line);color:var(--orange)}
+#temp{font-size:clamp(56px,18vw,84px);font-weight:540;letter-spacing:-.04em;line-height:1.15}#activity{color:#e9e9dd}
+#notice{font-size:15px}#controls{margin:20px 0}h2{font-size:20px;font-weight:630;letter-spacing:-.02em}
+#slots{margin:14px 0 22px}#slots button{flex:1;background:#30322c;min-width:44px;padding:10px 2px}
+#slots button[aria-pressed=true]{color:#21140c;background:var(--orange)}
+.line{margin-top:12px}output,#battery,#temp{font-variant-numeric:tabular-nums}output{color:var(--orange);font-weight:640}input{margin:0}button:disabled{opacity:.55;cursor:default}
+#save{margin-top:16px}#forget{color:#efb29c}#refresh{color:var(--orange);margin-top:12px}
+dialog{padding:26px;width:min(90%,410px);background:#252722;color:inherit;border:1px solid var(--line);border-radius:16px}dialog::backdrop{background:#000b}dialog .prime{margin-top:24px}
+@media(hover:hover) and (pointer:fine){button:enabled:hover{background:#33352e}.prime:enabled:hover{background:#ffb68c}}
+@media(prefers-reduced-motion:reduce){button{transition:none}button:active{transform:none}}
+@media(max-height:510px){.art{display:none}#pair{justify-content:center}}
+
+main.found #devices button{background:#ff9d65;color:#29180d;padding:18px 16px;border:0;border-radius:14px;margin-bottom:8px}
+main.found #devices button span{color:#522709}
+main.found #find{background:none;color:var(--muted);min-height:48px}
+main.found #pair{justify-content:center}
+main.found #foot{display:none}
+#reading{padding-block:16px}#controls{margin-block:14px}#slots{margin-bottom:12px}

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; connect-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#161714"><title>Kiln</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<header><div class="word"><svg viewBox="0 0 32 32" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="4.3" stroke-linecap="round"><path d="M4 19 Q4 5 18 4 M5 26 Q7 11 24 9 M13 28 Q14 17 28 16 M21 28 Q22 24 28 23"/></g></svg>Kiln</div>
+<button id="help">Help</button></header>
+<section id="pair">
+<div class="art" aria-hidden="true"><svg viewBox="0 0 340 255" id="waves"></svg></div>
+<div class="copy"><h1 id="headline">Find your Switch</h1>
+<p id="detail" role="status">Turn on your Dr. Dabber and keep it close. Pick it once and Kiln will remember it on this phone.</p></div>
+<div id="devices"></div>
+<div class="actions"><button class="prime" id="find">Find nearby devices</button>
+<button id="change" hidden>Choose another device</button>
+<div id="foot">Direct Bluetooth · No account needed</div></div>
+</section>
+<section id="desk" hidden>
+<div class="topline"><span id="link"></span><span id="battery"></span></div>
+<h1 id="name"></h1><p id="meta"></p>
+<div id="reading"><div id="temp">—</div><div id="activity"></div></div>
+<p id="notice" role="status"></p>
+<div id="controls" hidden>
+<h2>Device preset</h2><div id="slots"></div>
+<div class="line"><label for="target">Target temperature</label><output id="degrees"></output></div>
+<input type="range" id="target" min="250" max="650">
+<div class="line"><label for="hold">Hold time</label><output id="seconds"></output></div>
+<input type="range" id="hold" min="10" max="90">
+<button class="prime" id="save" disabled>Save changes</button><button id="discard" hidden>Discard edits</button>
+</div>
+<button id="refresh">Refresh status</button>
+<button id="disconnect">Disconnect</button><button id="forget">Forget device</button>
+</section>
+<dialog id="info"><h2>Connection help</h2>
+<p>Wake your Switch and check that Bluetooth pairing is on. Keep it near this phone.</p>
+<p>If LabLink, Dr. Dabber Sync or another phone is connected, disconnect it there first. You can stay signed in.</p>
+<p>Allow Bluetooth or Nearby Devices in your phone’s settings. Older Android versions also require location for scanning.</p>
+<p>Kiln stores the selected device on this phone. Use the physical controls to start or stop heating. Use the official app for firmware updates.</p>
+<button class="prime" id="close">Got it</button></dialog>
+<dialog id="confirm"><h2>Forget this Switch?</h2><p>Kiln will stop reconnecting. You can find it again anytime.</p><button class="prime" id="remove">Forget device</button><button id="cancel">Cancel</button></dialog>
+</main>
+<script src="protocol.js"></script><script src="app.js"></script>
+</body></html>

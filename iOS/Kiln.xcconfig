@@ -1,0 +1,15 @@
+PRODUCT_BUNDLE_IDENTIFIER = local.ember.remote
+PRODUCT_NAME = Kiln
+CURRENT_PROJECT_VERSION = 2
+MARKETING_VERSION = 1.0.1
+GENERATE_INFOPLIST_FILE = YES
+INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = Kiln uses Bluetooth to find your Switch, show its status and reconnect without an account.
+INFOPLIST_KEY_UILaunchScreen_Generation = YES
+INFOPLIST_KEY_UIUserInterfaceStyle = Dark
+INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
+CODE_SIGN_STYLE = Automatic
+TARGETED_DEVICE_FAMILY = 1
+SUPPORTED_PLATFORMS = iphoneos iphonesimulator
+INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES
+INFOPLIST_KEY_CFBundleDisplayName = Kiln
