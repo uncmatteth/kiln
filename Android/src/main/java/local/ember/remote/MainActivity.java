@@ -27,7 +27,7 @@ public final class MainActivity extends Activity {
     ScanCallback scan;
     BluetoothGatt link;
     BluetoothGattCharacteristic output;
-    boolean auto,ready,control;
+    boolean auto,wide,ready,control,go;
     String model;
     final Runnable timeout=()->fail("Connection timed out. Disconnect other apps and try again.");
     final Runnable finishScan=()->{stopScan();emit("end");};
@@ -72,7 +72,7 @@ public final class MainActivity extends Activity {
             JSONObject m=new JSONObject(json);
             switch(m.getString("op")){
                 case "boot":emit("boot","saved",prefs.getString("device",""));break;
-                case "scan":auto=m.optBoolean("auto");startScan();break;
+                case "scan":wide=m.optBoolean("wide");auto=m.optBoolean("auto");startScan();break;
                 case "connect":connect(m.getString("id"));break;
                 case "forget":prefs.edit().remove("device").apply();close();break;
                 case "stop":close();break;
@@ -93,13 +93,15 @@ public final class MainActivity extends Activity {
                 if(scan!=this||r.getScanRecord()==null)return;
                 ScanRecord rec=r.getScanRecord();
                 String name=rec.getDeviceName(),id=r.getDevice().getAddress();
+                if(!r.isConnectable())return;
+                if(name==null)name=r.getDevice().getName();
                 if(auto&&!id.equals(prefs.getString("device","")))return;
                 boolean service=rec.getServiceUuids()!=null&&rec.getServiceUuids().contains(new ParcelUuid(SERVICE));
-                if(!service&&(name==null||!name.matches("(?i).*(switch[ _-]?(2|²|go)|dr[. ]*dabber).*")))return;
+                if(!auto&&!wide&&!service&&(name==null||!name.matches("(?i).*(switch[ _-]*(2|²|go)|dr[. ]*dabber|^swg|^drd[ _-]).*")))return;
                 if(results.containsKey(id))return;
                 results.put(id,r.getDevice());
                 names.put(id,name==null?"Nearby accessory":name);
-                emit("found","id",id,"name",names.get(id),"auto",auto);
+                emit("found","id",id,"name",names.get(id),"auto",auto,"rssi",r.getRssi());
             }
         };
         adapter.getBluetoothLeScanner().startScan(null,new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(),scan);
@@ -151,18 +153,28 @@ public final class MainActivity extends Activity {
         @Override public void onCharacteristicRead(BluetoothGatt g,BluetoothGattCharacteristic c,int status){
             byte[] value=c.getValue();
             onLink(g,()->{
+                if(c.getUuid().equals(uuid("2a19"))){
+                    if(ready&&status==0&&value!=null&&value.length>0&&(value[0]&255)<=100)emit("battery","value",value[0]&255);
+                    return;
+                }
                 if(status!=0||value==null){mismatch();return;}
                 String v=new String(value,StandardCharsets.UTF_8).trim();
                 if(c.getUuid().equals(MODEL)){
                     model=v;
                     if(!g.readCharacteristic(g.getService(INFO).getCharacteristic(MAKER)))mismatch();
                 }else if(c.getUuid().equals(MAKER)){
-                    if(!v.matches("(?i)dr[. ]*dabber.*")||!model.matches("(?i)(dr[. ]*dabber *)?switch[ _-]?(2|²|go)")){mismatch();return;}
+                    String maker=v.toLowerCase(Locale.ROOT).replaceAll("[^a-z]","");
+                    String kind=model.toLowerCase(Locale.ROOT).replace("²","2").replaceAll("[^a-z0-9]","").replace("drdabber","");
+                    go=kind.equals("switchgo")||kind.equals("go")||kind.equals("swg");
+                    if(!maker.startsWith("drdabber")||(!go&&!kind.equals("switch2"))){mismatch();return;}
                     BluetoothGattService svc=g.getService(SERVICE);
-                    if(svc==null){mismatch();return;}
+                    BluetoothGattCharacteristic input=svc==null?null:svc.getCharacteristic(READ);
+                    if(input==null||input.getDescriptor(CCC)==null||(input.getProperties()&0x30)==0){
+                        if(go)finishLink(g,true);else mismatch();
+                        return;
+                    }
                     output=svc.getCharacteristic(WRITE);
-                    BluetoothGattCharacteristic input=svc.getCharacteristic(READ);
-                    if(input==null||input.getDescriptor(CCC)==null||!g.setCharacteristicNotification(input,true)){mismatch();return;}
+                    if(!g.setCharacteristicNotification(input,true)){mismatch();return;}
                     BluetoothGattDescriptor d=input.getDescriptor(CCC);
                     d.setValue((input.getProperties()&BluetoothGattCharacteristic.PROPERTY_NOTIFY)!=0?
                         BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE:BluetoothGattDescriptor.ENABLE_INDICATION_VALUE);
@@ -172,11 +184,7 @@ public final class MainActivity extends Activity {
         }
         @Override public void onDescriptorWrite(BluetoothGatt g,BluetoothGattDescriptor d,int status){onLink(g,()->{
             if(status!=0){mismatch();return;}
-            main.removeCallbacks(timeout);
-            String id=g.getDevice().getAddress();
-            prefs.edit().putString("device",id).apply();
-            ready=true;control=output!=null&&!model.toLowerCase(Locale.ROOT).endsWith("go");
-            emit("ready","id",id,"model",model,"name",names.get(id),"control",control);
+            finishLink(g,false);
         });}
         @Override public void onCharacteristicChanged(BluetoothGatt g,BluetoothGattCharacteristic c){
             if(!READ.equals(c.getUuid()))return;
@@ -187,6 +195,19 @@ public final class MainActivity extends Activity {
             if(status!=0)onLink(g,()->fail("The Switch didn’t accept the command. Reconnect and check its settings."));
         }
     };
+    void finishLink(BluetoothGatt g,boolean basic){
+        main.removeCallbacks(timeout);
+        String id=g.getDevice().getAddress();
+        prefs.edit().putString("device",id).apply();
+        ready=true;
+        control=output!=null&&!go&&!basic;
+        emit("ready","id",id,"model",model,"name",names.get(id),"control",control,"basic",basic);
+        if(go){
+            BluetoothGattService battery=g.getService(uuid("180f"));
+            BluetoothGattCharacteristic level=battery==null?null:battery.getCharacteristic(uuid("2a19"));
+            if(level!=null&&(level.getProperties()&BluetoothGattCharacteristic.PROPERTY_READ)!=0)g.readCharacteristic(level);
+        }
+    }
     void write(JSONArray array)throws JSONException{
         if(!ready||!control||array.length()>9)return;
         byte[] b=new byte[array.length()];for(int i=0;i<b.length;i++)b[i]=(byte)array.getInt(i);

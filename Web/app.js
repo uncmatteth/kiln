@@ -6,7 +6,7 @@ const send=(op,data={})=>{
   else if(window.webkit?.messageHandlers?.ember) window.webkit.messageHandlers.ember.postMessage(json);
   else receive({type:'error',message:'Open Kiln on an iPhone or Android phone to use Bluetooth.'});
 };
-let automatic=false,saved='',phase='idle',attempts=0,timer,poll,expiry,queueTimer,selected=1,live=null,last=0,editable=false;
+let wide=false,automatic=false,saved='',phase='idle',attempts=0,timer,poll,expiry,queueTimer,selected=1,live=null,last=0,editable=false;
 let profiles={},changes={},pending=[],seen=new Set();
 const text=(id,value)=>$(id).textContent=value;
 for(let i=0;i<28;i++){
@@ -19,13 +19,15 @@ function stopTimers(){clearTimeout(timer);clearTimeout(poll);clearTimeout(expiry
 function pair(title,detail,button){
   $('desk').hidden=true;$('pair').hidden=false;
   text('headline',title);text('detail',detail);text('find',button);
-  $('change').hidden=!saved;$('foot').hidden=!!saved;
+  $('wide').hidden=true;$('change').hidden=!saved;$('foot').hidden=!!saved;
   $('devices').replaceChildren();seen.clear();document.querySelector('main').classList.remove('found');
 }
-function scan(auto=false){
+function scan(auto=false,more=false){
+  wide=more;
   stopTimers();automatic=auto;phase='scan';
   pair(auto?'Reconnecting…':'Looking nearby…',auto?'Wake your saved Switch and keep it close.':'Keep your Switch awake with pairing turned on.','Stop searching');
-  send('scan',{auto});
+  if(wide)text('detail','Checking for renamed devices. Choose only your own Switch.');
+  send('scan',wide?{auto,wide:true}:{auto});
 }
 function leave(forget=false){
   stopTimers();phase='idle';send(forget?'forget':'stop');
@@ -92,20 +94,25 @@ function receive(e){
     seen.add(e.id);
     if(automatic&&e.id===saved){connect(e.id);return}
     document.querySelector('main').classList.add('found');
-    $('change').hidden=true;text('headline','Choose your Switch');text('detail','Tap your device to connect.');const b=document.createElement('button');
-    b.textContent=e.name||'Nearby device';const label=document.createElement('span');label.textContent='Connect';b.append(label);b.onclick=()=>connect(e.id);$('devices').append(b);break;
+    $('change').hidden=true;text('headline',wide?'Nearby Bluetooth devices':'Choose your Switch');text('detail',wide?'Choose your own Switch. Kiln will check its identity before saving it.':'Tap your device to connect.');const b=document.createElement('button');
+    b.textContent=(e.name||'Nearby device')+(wide&&Number.isFinite(e.rssi)?' · '+e.rssi+' dBm':'');const label=document.createElement('span');label.textContent='Connect';b.append(label);b.onclick=()=>connect(e.id);$('devices').append(b);break;
   case 'end':
     if(phase!=='scan')return;
     phase='idle';
-    if(!seen.size)pair('No Switch found','Check pairing, wake your Switch and disconnect it from other apps. Then try again.','Try again');
-    else text('find','Search again');break;
+    if(!seen.size)pair('No Switch found','Disconnect LabLink and wake your Switch. Hold + and − together for 3 seconds while idle to toggle pairing, then scan again.','Try again');
+    else text('find','Search again');
+    $('wide').hidden=wide;break;
   case 'ready':
     if(phase!=='connecting')return;
     phase='ready';saved=e.id;attempts=0;profiles={};changes={};pending=[];live=null;editable=e.control;
     $('pair').hidden=true;$('desk').hidden=false;
     text('name',e.name||e.model);text('meta',e.model+' · Bluetooth');text('link','Connected');text('battery','');text('temp','—');text('activity','Waiting for readings');
     text('notice',editable?'Waiting for device status. If this takes a while, wake your Switch and refresh.':'Read-only connection. This model has no verified control commands.');
+    if(e.basic){text('activity','Bluetooth connected');text('notice','Your Switch GO is linked. This firmware does not expose the expected live data service. Controls are off.')}
     $('refresh').hidden=!editable;renderEditor();refresh();break;
+  case 'battery':
+    if(phase==='ready'&&Number.isInteger(e.value)&&e.value>=0&&e.value<=100)text('battery',e.value+'%');
+    break;
   case 'packet':if(phase==='ready')packet(e.bytes);break;
   case 'lost':
     stopTimers();phase='idle';
@@ -126,6 +133,7 @@ for(const key of ['target','hold'])$(key).oninput=()=>{
   renderEditor();
 };
 $('find').onclick=()=>{attempts=0;if(['scan','connecting'].includes(phase))leave();else scan(!!saved)};
+$('wide').onclick=()=>{attempts=0;scan(false,true)};
 $('change').onclick=()=>{leave();scan(false)};
 $('discard').onclick=()=>{changes={};renderEditor()};
 $('save').onclick=()=>{pending=Object.entries(changes).map(([kind,value])=>({kind,value}));renderEditor();nextWrite()};

@@ -44,7 +44,17 @@ for(const kind of ['target','hold']){
  assert.deepEqual(await last(),{op:'boot'});await event('boot',{saved:''});await photo('Home');
  await click('help');await click('close');
  await click('find');assert.deepEqual(await last(),{op:'scan',auto:false});
- await event('end');assert.equal(await label('headline'),'No Switch found');await click('find');
+ await event('end');assert.equal(await label('headline'),'No Switch found');
+ assert.equal(await shown('wide'),true);await click('wide');
+ assert.deepEqual(await last(),{op:'scan',auto:false,wide:true});
+ await event('found',{id:'g',name:'Custom name',rssi:-53});
+ assert.match(await label('devices'),/Custom name · -53 dBm/);
+ await click('devices button');assert.deepEqual(await last(),{op:'connect',id:'g'});
+ await event('ready',{id:'g',name:'Custom name',model:'SWG',control:false,basic:true});
+ await event('battery',{value:68});
+ assert.equal(await label('battery'),'68%');
+ assert.equal(await shown('controls'),false);assert.equal((await last()).op,'connect');
+ await click('forget');await click('remove');await click('find');
  const peer={id:'a',name:'My Switch 2'};
  await event('found',peer);await event('found',peer);assert.equal(await page.locator('#devices button').count(),1);
  await photo('Picker');await click('devices button');assert.equal((await last()).op,'connect');

@@ -35,7 +35,10 @@ final class Remote: UIViewController, WKScriptMessageHandler, WKNavigationDelega
     private var peer: CBPeripheral?
     private var input: CBCharacteristic?, output: CBCharacteristic?
     private var model = "", vendor = ""
-    private var scanPending = false, automatic = false, subscribed = false, control = false
+    private let batteryService = CBUUID(string:"180F"), batteryLevel = CBUUID(string:"2A19")
+    private var dataReady = false, linked = false
+    private var battery: CBCharacteristic?
+    private var wide = false, scanPending = false, automatic = false, subscribed = false, control = false
     private var deadline: Timer?
     private var web: WKWebView!
     private var saved: String { UserDefaults.standard.string(forKey: "device") ?? "" }
@@ -73,6 +76,7 @@ final class Remote: UIViewController, WKScriptMessageHandler, WKNavigationDelega
         case "boot": emit("boot", ["saved":saved])
         case "scan":
             close()
+            wide = item["wide"] as? Bool == true
             automatic = item["auto"] as? Bool == true
             scanPending = true
             if central == nil { central = CBCentralManager(delegate: self, queue: .main) }
@@ -104,7 +108,7 @@ final class Remote: UIViewController, WKScriptMessageHandler, WKNavigationDelega
         if central?.isScanning == true { central?.stopScan() }
         scanPending = false
         if let peer { peer.delegate = nil; central?.cancelPeripheralConnection(peer) }
-        peer = nil; input = nil; output = nil
+        peer = nil; input = nil; output = nil; battery = nil; dataReady = false; linked = false
         model = ""; vendor = ""; control = false; subscribed = false
     }
     private func fail(_ message: String) { close(); emit("error", ["message":message]) }
@@ -116,6 +120,9 @@ final class Remote: UIViewController, WKScriptMessageHandler, WKNavigationDelega
             scanPending = false
             devices.removeAll(); names.removeAll()
             manager.scanForPeripherals(withServices: nil)
+            for p in manager.retrieveConnectedPeripherals(withServices: [service]) {
+                self.centralManager(manager, didDiscover: p, advertisementData: [CBAdvertisementDataServiceUUIDsKey: [service]], rssi: 127)
+            }
             deadline = Timer.scheduledTimer(withTimeInterval: 12, repeats: false) { [weak self] _ in
                 self?.central?.stopScan(); self?.emit("end")
             }
@@ -130,12 +137,15 @@ final class Remote: UIViewController, WKScriptMessageHandler, WKNavigationDelega
         guard manager.isScanning, devices[id] == nil, !automatic || saved == id else { return }
         let name = ad[CBAdvertisementDataLocalNameKey] as? String ?? p.name ?? "Nearby accessory"
         let uuids = ad[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] ?? []
-        guard uuids.contains(service) || name.range(of: "(switch[ _-]?(2|²|go)|dr[. ]*dabber)", options: [.regularExpression, .caseInsensitive]) != nil else { return }
+        if (ad[CBAdvertisementDataIsConnectable] as? NSNumber)?.boolValue == false { return }
+        guard automatic || wide || uuids.contains(service) || name.range(of: "(switch[ _-]*(2|²|go)|dr[. ]*dabber|^swg|^drd[ _-])", options: [.regularExpression, .caseInsensitive]) != nil else { return }
         devices[id] = p; names[id] = name
-        emit("found", ["name":name, "id":id, "auto":automatic])
+        var data: [String:Any] = ["name": name, "id": id, "auto": automatic]
+        if RSSI.intValue < 0 { data["rssi"] = RSSI.intValue }
+        emit("found", data)
     }
     func centralManager(_ manager: CBCentralManager, didConnect p: CBPeripheral) {
-        if peer === p { p.discoverServices([service,info]) }
+        if peer === p { p.discoverServices([service,info,batteryService]) }
     }
     func centralManager(_ manager: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) {
         if peer === p { close(); emit("lost") }
@@ -145,13 +155,23 @@ final class Remote: UIViewController, WKScriptMessageHandler, WKNavigationDelega
     }
     func peripheral(_ p: CBPeripheral, didDiscoverServices error: Error?) {
         guard peer === p else { return }
-        guard error == nil, let services = p.services, let data = services.first(where: {$0.uuid == service}),
+        guard error == nil, let services = p.services,
               let details = services.first(where: {$0.uuid == info}) else { mismatch(); return }
-        p.discoverCharacteristics([readID,writeID], for: data)
+        if let data = services.first(where: {$0.uuid == service}) {
+            p.discoverCharacteristics([readID,writeID], for: data)
+        } else { dataReady = true }
+        if let b = services.first(where: {$0.uuid == batteryService}) {
+            p.discoverCharacteristics([batteryLevel], for: b)
+        }
         p.discoverCharacteristics([modelID,vendorID], for: details)
     }
     func peripheral(_ p: CBPeripheral, didDiscoverCharacteristicsFor s: CBService, error: Error?) {
         guard peer === p else { return }
+        if s.uuid == batteryService {
+            battery = s.characteristics?.first { $0.uuid == batteryLevel && $0.properties.contains(.read) }
+            if linked, let battery { p.readValue(for: battery) }
+            return
+        }
         guard error == nil, let chars = s.characteristics else { mismatch(); return }
         if s.uuid == info {
             guard let a = chars.first(where: {$0.uuid == modelID}), let b = chars.first(where: {$0.uuid == vendorID}) else { mismatch(); return }
@@ -159,29 +179,44 @@ final class Remote: UIViewController, WKScriptMessageHandler, WKNavigationDelega
         } else {
             input = chars.first(where: {$0.uuid == readID})
             output = chars.first(where: {$0.uuid == writeID})
-            if input == nil { mismatch(); return }
+            dataReady = true
             subscribe(p)
         }
     }
     private func subscribe(_ p: CBPeripheral) {
-        guard let input, !model.isEmpty, !vendor.isEmpty, !subscribed else { return }
+        guard dataReady, !model.isEmpty, !vendor.isEmpty, !subscribed, !linked else { return }
         let maker = vendor.lowercased().filter { $0.isLetter }
         let short = model.lowercased().replacingOccurrences(of: "²", with: "2").filter { $0.isLetter || $0.isNumber }.replacingOccurrences(of: "drdabber", with: "")
-        guard maker.hasPrefix("drdabber"), ["switch2","switchgo"].contains(short) else { mismatch(); return }
+        let go = ["switchgo","swg","go"].contains(short)
+        guard maker.hasPrefix("drdabber"), go || short == "switch2" else { mismatch(); return }
+        guard let input, !input.properties.intersection([.notify,.indicate]).isEmpty else {
+            if go { finish(p, basic: true) } else { mismatch() }
+            return
+        }
         control = output != nil && short == "switch2"
         subscribed = true
         p.setNotifyValue(true, for: input)
     }
     func peripheral(_ p: CBPeripheral, didUpdateNotificationStateFor c: CBCharacteristic, error: Error?) {
         guard peer === p, c === input else { return }
-        guard error == nil, c.isNotifying else { mismatch(); return }
+        guard error == nil, c.isNotifying else { fail("Your Switch declined live updates. Disconnect other apps and try again."); return }
+        finish(p, basic: false)
+    }
+    private func finish(_ p: CBPeripheral, basic: Bool) {
+        guard !linked else { return }
+        linked = true
         deadline?.invalidate()
         let id = p.identifier.uuidString
         UserDefaults.standard.set(id, forKey: "device")
-        emit("ready", ["id":id,"name":names[id] ?? model,"model":model,"control":control])
+        emit("ready", ["id":id,"name":names[id] ?? model,"model":model,"control":control,"basic":basic])
+        if let battery { p.readValue(for:battery) }
     }
     func peripheral(_ p: CBPeripheral, didUpdateValueFor c: CBCharacteristic, error: Error?) {
         guard peer === p else { return }
+        if c.uuid == batteryLevel {
+            if linked, error == nil, let n = c.value?.first, n <= 100 { emit("battery", ["value":Int(n)]) }
+            return
+        }
         guard error == nil, let value = c.value else { mismatch(); return }
         if c === input { emit("packet", ["bytes":Array(value)]); return }
         let v = String(decoding:value,as:UTF8.self).trimmingCharacters(in:.whitespacesAndNewlines.union(.controlCharacters))
